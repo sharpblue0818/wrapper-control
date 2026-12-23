@@ -36,7 +36,41 @@ async function renderStreams(){const streams=streamWrappers();streamList.textCon
 async function registerStream(name,group=''){const item=await admin('register-stream',{name,group});registry.push(item);return item}
 function buildStreamConfig(item){return JSON.stringify({id:item.id,publishKey:item.publishKey,workerUrl:apiInput.value.trim().replace(/\/$/,'')},null,2)}
 function buildStreamHtml(item){const meta=JSON.stringify({id:item.id,name:item.name}).replace(/</g,'\\u003c'),key=JSON.stringify(item.publishKey),workerUrl=apiInput.value.trim().replace(/\/$/,'');return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(item.name)}'s PC stream</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070b14;color:#edf4ff;font-family:system-ui;padding:24px;box-sizing:border-box}.card{max-width:480px;text-align:center}h1{font-size:1.6rem;margin:0 0 8px}p{color:#9baac1}a.link{word-break:break-all;color:#79e8ff}button{margin-top:18px;padding:12px 18px;border:0;border-radius:9px;background:#79e8ff;color:#07101a;font-weight:800;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.banned h1{color:#ff7294}</style></head><body><div class="card" id="card"><h1 id="title">Checking stream…</h1><p id="text"></p><a id="open" class="link" href="#" target="_blank" rel="noopener" hidden></a><br><button id="restart">Restart my tunnel</button></div><script>const META=${meta},KEY=${key},API=${JSON.stringify(workerUrl)},card=document.querySelector('#card'),title=document.querySelector('#title'),text=document.querySelector('#text'),open=document.querySelector('#open'),restart=document.querySelector('#restart');async function refresh(){try{const r=await fetch(API+'/stream/'+META.id+'?t='+Date.now(),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||('HTTP '+r.status));card.classList.toggle('banned',d.banned);if(d.banned){title.textContent='Stream disabled';text.textContent='This stream has been remotely banned by the admin.';open.hidden=true;restart.disabled=true;return}restart.disabled=false;if(d.url){title.textContent=d.online?'Online':'Reconnecting…';text.textContent=d.online?'Your PC stream is live.':'Waiting for the tunnel to come back online.';open.href=d.url+'/stream/';open.textContent=d.url+'/stream/';open.hidden=false}else{title.textContent='Starting…';text.textContent='No link published yet — make sure Setup.exe has been run on your PC.';open.hidden=true}}catch(e){title.textContent='Status unavailable';text.textContent=e.message}}restart.onclick=async()=>{restart.disabled=true;text.textContent='Requesting restart…';try{await fetch(API+'/stream/'+META.id+'/restart',{method:'POST',headers:{'x-publish-key':KEY}});setTimeout(refresh,4000)}catch(e){text.textContent='Restart failed: '+e.message}finally{restart.disabled=false}};refresh();setInterval(refresh,10000);<\/script></body></html>`}
-$('#create-stream').onclick=async()=>{const status=$('#stream-status'),name=$('#stream-name').value.trim();if(!name){status.textContent='Enter a name.';return}if(!apiInput.value||!keyInput.value){alert('Connect first.');return}try{status.textContent='Creating…';const item=await registerStream(name,$('#stream-group').value.trim()),zip=makeZip([{name:'stream-config.json',data:buildStreamConfig(item)},{name:slug(name)+'-stream.html',data:buildStreamHtml(item)}]);downloadFile(slug(name)+'-pc-stream.zip',zip,'application/zip');status.textContent=`Created. Send them pc-stream-setup.zip (one-time, same for everyone) plus this ${slug(name)}-pc-stream.zip (their personal files).`;$('#stream-name').value='';render();renderStreams()}catch(error){status.textContent='Failed: '+error.message}};
+const SETUP_PACKAGE_URL='https://files.catbox.moe/07g1wi.zip';
+function buildReadme(name){return `PC Stream Setup — ${name}
+====================================
+
+1. Download the setup package (Setup.exe + the streaming software):
+   ${SETUP_PACKAGE_URL}
+
+2. Unzip it. Put the two files that came with this README — "stream-config.json"
+   and "${slug(name)}-stream.html" — into that SAME unzipped folder, next to Setup.exe.
+
+3. Double-click Setup.exe.
+   Windows may warn it's an unrecognized app (it's unsigned, not malicious) —
+   choose "More info" then "Run anyway".
+
+4. A setup window opens with 3 steps:
+   - Step 1: choose a folder for the streaming software (a few hundred MB free).
+   - Step 2: shows you a random admin login for the streaming software.
+     Screenshot it or click "Download as .txt" — you'll need it once in step 5.
+   - Step 3: click "Install". This finishes in the background and starts your
+     stream (it keeps itself running automatically, even after a reboot).
+
+5. After install, click "Open one-time pairing page". Two browser tabs open:
+   - Sunshine (127.0.0.1:47990) — log in with the username/password from step 2.
+   - Moonlight Web (127.0.0.1:18080/stream/) — create ANY login you like here
+     (write it down somewhere), click "Add host", type "localhost", click "Pair",
+     then enter the PIN shown in the Sunshine tab. This one step can't be automated.
+
+6. Click "Save my stream page" and save it somewhere handy (like your phone).
+   That page — "${slug(name)}-stream.html" — shows your live stream link and has
+   a "Restart my tunnel" button if it ever goes down.
+
+If whoever set this up for you ever bans your stream, it stops working until
+they unban it. Nothing else on your PC is touched.
+`}
+$('#create-stream').onclick=async()=>{const status=$('#stream-status'),name=$('#stream-name').value.trim();if(!name){status.textContent='Enter a name.';return}if(!apiInput.value||!keyInput.value){alert('Connect first.');return}try{status.textContent='Creating…';const item=await registerStream(name,$('#stream-group').value.trim()),zip=makeZip([{name:'stream-config.json',data:buildStreamConfig(item)},{name:slug(name)+'-stream.html',data:buildStreamHtml(item)},{name:'README.txt',data:buildReadme(name)}]);downloadFile(slug(name)+'-pc-stream.zip',zip,'application/zip');status.textContent=`Created. Send them ${slug(name)}-pc-stream.zip — the README.txt inside has the setup download link and full instructions.`;$('#stream-name').value='';render();renderStreams()}catch(error){status.textContent='Failed: '+error.message}};
 $('#connect').onclick=connect;nameInput.addEventListener('input',()=>{if(!filenameInput.dataset.edited)filenameInput.value=slug(nameInput.value||'site')+'.html'});filenameInput.addEventListener('input',()=>filenameInput.dataset.edited='1');urlInput.addEventListener('input',()=>createButton.disabled=true);$('#test').onclick=()=>{try{preview.src=new URL(urlInput.value).href;preview.hidden=false;createButton.disabled=false}catch{alert('Enter a valid URL.')}};
 async function registerWrapper(name,url,group=''){const id=crypto.randomUUID(),item=await admin('register',{id,name,url,group});registry.push(item);return item}
 createButton.onclick=async()=>{if(!apiInput.value||!keyInput.value){alert('Connect first.');return}try{const name=nameInput.value.trim()||'Wrapped site',url=new URL(urlInput.value).href,item=await registerWrapper(name,url,$('#single-group').value.trim());downloadFile(normalizeHtmlName(filenameInput.value||slug(name)+'.html'),buildWrapper(item),'text/html');render()}catch(error){alert(error.message)}};
