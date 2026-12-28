@@ -11,16 +11,21 @@ function json(data, status = 200) {
 }
 
 async function loadWrappers(env) {
-  const wrappers = [];
+  const keys = [];
   let cursor;
   do {
     const page = await env.WRAPPER_BANS.list({ prefix: "wrapper:", cursor });
-    for (const key of page.keys) {
-      const item = await env.WRAPPER_BANS.get(key.name, "json");
-      if (item) wrappers.push({ ...item, group: item.group || "" });
-    }
+    keys.push(...page.keys);
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
+  const wrappers = (await Promise.all(keys.map(async key => {
+    const id = key.name.slice("wrapper:".length);
+    const [item, banned] = await Promise.all([
+      env.WRAPPER_BANS.get(key.name, "json"),
+      env.WRAPPER_BANS.get(`ban:${id}`),
+    ]);
+    return item ? { ...item, group: item.group || "", banned: banned === "1" } : null;
+  }))).filter(Boolean);
   wrappers.sort((a, b) => a.name.localeCompare(b.name));
   return wrappers;
 }
