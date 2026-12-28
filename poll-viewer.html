@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Poll Answers</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#070b14;color:#edf4ff;font-family:system-ui;background-image:radial-gradient(circle at 15% 0,#193462 0,transparent 32rem)}main{width:min(900px,calc(100% - 32px));margin:auto;padding:40px 0}h1{font-size:clamp(2rem,6vw,3.5rem);letter-spacing:-.06em;margin:0}.muted{color:#9baac1}.panel{margin:20px 0;padding:20px;border:1px solid #30405c;border-radius:16px;background:#0c111eee}.fields{display:grid;grid-template-columns:2fr 1fr;gap:10px}label{display:block;margin-bottom:6px;font-weight:700}input{width:100%;padding:12px;border:1px solid #30405c;border-radius:9px;background:#070b14;color:#fff;font:inherit}button{padding:11px 15px;border:0;border-radius:9px;background:#79e8ff;color:#07101a;font-weight:800;cursor:pointer}button.danger{background:#ff7294}.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.status{color:#79e8ff;min-height:1.4em}.list{display:grid;gap:10px}.row{padding:14px;border:1px solid #26324a;border-radius:11px}.row .q{color:#9baac1;font-size:.85em;margin-bottom:6px}.row .a{font-size:1.1em;white-space:pre-wrap}.row .meta{margin-top:8px;color:#657089;font-size:.8em;word-break:break-all}.row .remove{margin-top:10px}
+</style></head><body><main>
+<h1>Poll Answers</h1><p class="muted">Submissions sent by the bookmarklet show up here.</p>
+<section class="panel"><h2 style="margin-top:0">Connect</h2><div class="fields"><div><label>Worker URL</label><input id="api"></div><div><label>Admin password</label><input id="key" type="password" autocomplete="current-password"></div></div><div class="actions"><button id="connect">Connect</button><button id="clear-all" class="danger">Delete all</button></div><p id="status" class="status">Not connected.</p></section>
+<section class="panel"><div id="list" class="list"><span class="muted">Connect to load answers.</span></div></section>
+<script>
+const $=s=>document.querySelector(s),apiInput=$('#api'),keyInput=$('#key'),status=$('#status'),list=$('#list');
+apiInput.value=localStorage.getItem('poll-worker-url')||'https://poll-bookmarklet-api.sharpblue0818.workers.dev';
+function api(path){return apiInput.value.trim().replace(/\/$/,'')+path}
+async function admin(action,data={}){const response=await fetch(api('/admin'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:keyInput.value,action,...data})}),result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||`HTTP ${response.status}`);return result}
+function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(answers){list.textContent='';if(!answers.length){list.innerHTML='<span class="muted">No answers yet.</span>';return}for(const item of answers){const row=document.createElement('div');row.className='row';row.innerHTML=`<div class="q">${escapeHtml(item.question)}</div><div class="a">${escapeHtml(item.answer)}</div><div class="meta">${new Date(item.submittedAt).toLocaleString()} · ${escapeHtml(item.pageUrl||'')}</div>`;const remove=document.createElement('button');remove.className='secondary remove';remove.textContent='Delete';remove.onclick=async()=>{try{await admin('delete',{id:item.id});row.remove()}catch(error){alert(error.message)}};row.append(remove);list.append(row)}}
+async function connect(){try{status.textContent='Connecting…';localStorage.setItem('poll-worker-url',apiInput.value.trim());const data=await admin('list');render(data.answers||[]);status.textContent=`Connected. ${data.answers.length} answer(s).`}catch(error){status.textContent='Connection failed: '+error.message}}
+$('#connect').onclick=connect;
+$('#clear-all').onclick=async()=>{if(!confirm('Delete all answers permanently?'))return;try{await admin('clear');render([]);status.textContent='Cleared.'}catch(error){status.textContent='Failed: '+error.message}};
+setInterval(()=>{if(keyInput.value)connect()},15000);
+</script>
+</main></body></html>
